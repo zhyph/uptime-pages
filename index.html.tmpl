@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Uptime</title>
+<style>
+  :root { --bg: #fff; --fg: #111; --muted: #666; --card: #f4f4f5; --up: #16a34a; --down: #dc2626; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0b0b0c; --fg: #eee; --muted: #999; --card: #18181b; }
+  }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 16px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .site { background: var(--card); border-radius: 8px; padding: 14px 16px; margin-top: 12px; }
+  .row { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+  .url { overflow-wrap: anywhere; font-weight: 600; }
+  .up { color: var(--up); } .down { color: var(--down); }
+  .bars { display: flex; justify-content: flex-end; gap: 2px; height: 28px; margin-top: 10px; }
+  .bars span { flex: 1; max-width: 8px; border-radius: 2px; background: var(--up); }
+  .bars span.d { background: var(--down); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Uptime</h1>
+  <div class="muted">Updated {{.Updated}}</div>
+  {{range .Sites}}
+  <section class="site">
+    <div class="row">
+      <span class="url">{{.URL}}</span>
+      {{if .Last.Up}}<span class="up">Up</span>{{else}}<span class="down">Down</span>{{end}}
+    </div>
+    <div class="row muted">
+      <span>{{.Uptime}} uptime</span>
+      <span>{{if .Last.Code}}{{.Last.Code}} · {{end}}{{.Last.Ms}} ms</span>
+    </div>
+    <div class="bars" role="img" aria-label="Recent checks">
+      {{range .Results}}<span {{if not .Up}}class="d"{{end}} title="{{.Time.Format "2006-01-02 15:04"}} UTC · {{.Ms}} ms"></span>{{end}}
+    </div>
+  </section>
+  {{end}}
+</main>
+</body>
+</html>
