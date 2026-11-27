@@ -3,49 +3,191 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Uptime</title>
+<meta name="color-scheme" content="light dark">
+<title>Uptime board</title>
+<meta name="description" content="Live uptime for {{len .Sites}} sites, checked every 15 minutes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Barlow:wght@400;500&display=swap" rel="stylesheet">
 <style>
-  :root { --bg: #fff; --fg: #111; --muted: #666; --card: #f4f4f5; --up: #16a34a; --down: #dc2626; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #0b0b0c; --fg: #eee; --muted: #999; --card: #18181b; }
+  :root {
+    --wall: #c6cad0;
+    --ink: #1c1f23;
+    --muted: #464c54;
+    --board: #15171a;
+    --rim: #2a2d32;
+    --edge: transparent;
+    --tile: #212429;
+    --tile-hi: #2a2e34;
+    --seam: #08090a;
+    --flap: #f0ece3;
+    --caption: #9096a0;
+    --amber: #ffb224;
+    --green: #5fe08f;
+    --red: #ff6257;
   }
-  body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 system-ui, sans-serif; }
-  main { max-width: 720px; margin: 0 auto; padding: 32px 16px; }
-  h1 { font-size: 22px; margin: 0 0 4px; }
-  .muted { color: var(--muted); font-size: 13px; }
-  .site { background: var(--card); border-radius: 8px; padding: 14px 16px; margin-top: 12px; }
-  .row { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
-  .url { overflow-wrap: anywhere; font-weight: 600; }
-  .up { color: var(--up); } .down { color: var(--down); }
-  .bars { display: flex; justify-content: flex-end; gap: 2px; height: 28px; margin-top: 10px; }
-  .bars span { flex: 1; max-width: 8px; border-radius: 2px; background: var(--up); }
-  .bars span.d { background: var(--down); }
+  @media (prefers-color-scheme: dark) {
+    :root { --wall: #0c0e10; --ink: #e4e1da; --muted: #9ba1a9; --board: #17191c; --rim: #2c3036; --edge: #2c3036; }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+  body {
+    margin: 0; min-height: 100dvh; background: var(--wall); color: var(--ink);
+    font: 400 16px/1.55 Barlow, system-ui, sans-serif;
+  }
+  ::selection { background: var(--amber); color: var(--board); }
+  main { max-width: 1040px; margin: 0 auto; padding: clamp(24px, 6vw, 72px) 16px 48px; }
+
+  /* The board: one physical object on the terminal wall. */
+  .board {
+    container-type: inline-size;
+    background: var(--board);
+    border: 1px solid var(--edge);
+    border-radius: 14px;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / .06), 0 24px 48px -20px rgb(0 0 0 / .55), 0 2px 6px rgb(0 0 0 / .25);
+    color: var(--flap);
+  }
+  .inner {
+    --t: clamp(12px, calc((100cqi - 96px) / 41), 22px);
+    --gap: calc(var(--t) * .9);
+    padding: clamp(16px, 4cqi, 32px);
+  }
+  @container (max-width: 640px) {
+    .inner { --t: clamp(10px, calc((100cqi - 70px) / 22.2), 18px); --gap: calc(var(--t) * .6); }
+  }
+
+  .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; }
+  h1 {
+    margin: 0; font: 600 clamp(26px, 5cqi, 40px)/1 "Barlow Condensed", sans-serif;
+    letter-spacing: .06em; text-transform: uppercase; color: var(--amber);
+  }
+  .clock { display: flex; align-items: center; gap: 10px; }
+  .caption { font: 500 13px/1 "Barlow Condensed", sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--caption); }
+  .stale { margin: 16px 0 0; color: var(--amber); font-weight: 500; }
+
+  .cols, .row { display: flex; flex-wrap: wrap; gap: 10px var(--gap); align-items: flex-end; }
+  .cols { margin: 28px 0 8px; }
+  .cols .caption, .g { width: calc(var(--n) * (var(--t) + 2px) - 2px); }
+  .g { display: flex; flex-direction: column; gap: 6px; }
+  .g .caption { display: none; }
+  @container (max-width: 640px) {
+    .cols { display: none; }
+    .g .caption { display: block; }
+    .g:first-child { width: 100%; }
+  }
+
+  ol { list-style: none; margin: 0; padding: 0; }
+  li { padding: 14px 0 16px; border-top: 1px solid var(--rim); }
+  li:first-child { border-top: 0; }
+
+  /* Split-flap tiles: a darker lower flap and a seam across the middle. */
+  .tiles { display: flex; gap: 2px; perspective: 320px; }
+  .t {
+    position: relative; display: grid; place-items: center;
+    width: var(--t); height: calc(var(--t) * 1.42); border-radius: 2px;
+    background: linear-gradient(var(--tile-hi) 0 50%, var(--tile) 50%);
+    box-shadow: inset 0 -1px 0 rgb(0 0 0 / .5);
+    font: 600 calc(var(--t) * 1.04)/1 "Barlow Condensed", sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  .t::after { content: ""; position: absolute; inset: 50% 0 auto; height: 1px; background: var(--seam); }
+  .clock .t { color: var(--amber); }
+  .up .st .t { color: var(--green); }
+  .slow .st .t { color: var(--amber); }
+  .down .st .t { color: var(--red); }
+
+  /* 24 hours of checks, newest on the right. Empty slots fill in over time. */
+  .hist { display: flex; gap: 1px; height: 8px; margin-top: 12px; }
+  .hist span { flex: 1; border-radius: 1px; background: var(--tile); }
+  .hist .u { background: var(--green); opacity: .8; }
+  .hist .d { background: var(--red); }
+
+  .empty { padding: 32px 0 12px; color: var(--caption); }
+
+  footer { display: grid; gap: 6px; margin-top: 20px; padding: 0 4px; color: var(--muted); font-size: 15px; }
+  footer strong { color: var(--ink); font-weight: 500; }
+  footer p { margin: 0; max-width: 68ch; text-wrap: pretty; }
+  a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  a:hover { text-decoration-thickness: 2px; }
+  a:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; border-radius: 2px; }
+
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Uptime</h1>
-  <div class="muted" id="updated" data-ts="{{.UpdatedISO}}">Updated {{.Updated}}</div>
-  <div class="down" id="stale" hidden>Data may be stale: last check was over an hour ago.</div>
-  {{range .Sites}}
-  <section class="site">
-    <div class="row">
-      <span class="url">{{.URL}}</span>
-      {{if .Last.Up}}<span class="up">Up</span>{{else}}<span class="down">Down</span>{{end}}
-    </div>
-    <div class="row muted">
-      <span>{{.Uptime}} uptime</span>
-      <span>{{if .Last.Code}}{{.Last.Code}} · {{end}}{{.Last.Ms}} ms</span>
-    </div>
-    <div class="bars" role="img" aria-label="Recent checks">
-      {{range .Results}}<span {{if not .Up}}class="d"{{end}} title="{{.Time.Format "2006-01-02 15:04"}} UTC · {{.Ms}} ms"></span>{{end}}
+  <section class="board" aria-labelledby="title">
+    <div class="inner">
+      <div class="head">
+        <h1 id="title">Uptime</h1>
+        <div class="clock" id="updated" data-ts="{{.UpdatedISO}}" title="{{.Updated}}">
+          <span class="caption">Updated</span>
+          <span class="tiles flip" aria-hidden="true">{{range tiles .Clock 5 false}}<span class="t">{{.}}</span>{{end}}</span>
+          <span class="caption">UTC</span>
+          <span class="sr">{{.Updated}}</span>
+        </div>
+      </div>
+      <p class="stale" id="stale" hidden>This board may be stale: the last check was over an hour ago.</p>
+
+      {{if .Sites}}
+      <div class="cols" aria-hidden="true">
+        <span class="caption" style="--n:16">Site</span>
+        <span class="caption" style="--n:6">Response</span>
+        <span class="caption" style="--n:6">7-day</span>
+        <span class="caption" style="--n:9">Status</span>
+      </div>
+      <ol>
+        {{range .Sites}}
+        <li class="{{.Class}}">
+          <span class="sr"><a href="{{.URL}}">{{.Host}}</a>: {{.Status}}, {{.Resp}}, {{.Uptime}} uptime over 7 days.</span>
+          <div class="row flip" aria-hidden="true">
+            <div class="g" style="--n:16"><span class="caption">Site</span><span class="tiles" title="{{.URL}}">{{range tiles .Host 16 false}}<span class="t">{{.}}</span>{{end}}</span></div>
+            <div class="g" style="--n:6"><span class="caption">Response</span><span class="tiles">{{range tiles .Resp 6 true}}<span class="t">{{.}}</span>{{end}}</span></div>
+            <div class="g" style="--n:6"><span class="caption">7-day</span><span class="tiles">{{range tiles .Uptime 6 true}}<span class="t">{{.}}</span>{{end}}</span></div>
+            <div class="g st" style="--n:9"><span class="caption">Status</span><span class="tiles">{{range tiles .Status 9 false}}<span class="t">{{.}}</span>{{end}}</span></div>
+          </div>
+          <div class="hist" aria-hidden="true">{{range .Pad}}<span></span>{{end}}{{range .Results}}<span class="{{if .Up}}u{{else}}d{{end}}" title="{{.Time.Format "Jan 2 15:04"}} UTC, {{.Ms}} ms"></span>{{end}}</div>
+        </li>
+        {{end}}
+      </ol>
+      {{else}}
+      <p class="empty">No sites yet. Add one URL per line to sites.txt and push.</p>
+      {{end}}
     </div>
   </section>
-  {{end}}
+
+  <footer>
+    <p><strong>{{.OnTime}} of {{len .Sites}} on time.</strong> Delayed means up but slower than {{.SlowMs}} ms. Cancelled means down or unreachable.</p>
+    <p>Checked every 15 minutes by a Go program on GitHub Actions. The strip under each site shows the last 24 hours.{{if .Repo}} <a href="https://github.com/{{.Repo}}">Source on GitHub</a>{{end}}</p>
+  </footer>
 </main>
 <script>
-  const ts = Date.parse(document.getElementById("updated").dataset.ts);
-  if (Date.now() - ts > 3600e3) document.getElementById("stale").hidden = false;
+(() => {
+  const updated = document.getElementById("updated");
+  if (Date.now() - Date.parse(updated.dataset.ts) > 3600e3) document.getElementById("stale").hidden = false;
+
+  // One load moment: every flap cycles through a few letters, then settles, row by row.
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const glyphs = "ABCDEFGHIJKLMNOPRSTUVWXYZ0123456789";
+  const pick = () => glyphs[(Math.random() * glyphs.length) | 0];
+  document.querySelectorAll(".flip").forEach((group, r) => {
+    group.querySelectorAll(".t").forEach((tile, c) => {
+      const final = tile.textContent;
+      if (!final.trim()) return;
+      let left = 3 + ((c * 7 + r * 3) % 5);
+      tile.textContent = pick();
+      const step = () => {
+        tile.textContent = left-- > 0 ? pick() : final;
+        tile.animate(
+          [{ transform: "rotateX(70deg)", filter: "brightness(.5)" }, { transform: "none", filter: "none" }],
+          { duration: 90, easing: "cubic-bezier(.2,.8,.2,1)" }
+        );
+        if (left >= 0) setTimeout(step, 70);
+      };
+      setTimeout(step, 120 + r * 130 + c * 16);
+    });
+  });
+})();
 </script>
 </body>
 </html>

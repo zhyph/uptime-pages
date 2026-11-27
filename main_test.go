@@ -99,3 +99,31 @@ func TestReadSitesSkipsCommentsAndBlanks(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestTiles(t *testing.T) {
+	if got := strings.Join(tiles("go.dev", 8, false), ""); got != "GO.DEV  " {
+		t.Fatalf("left = %q", got)
+	}
+	if got := strings.Join(tiles("62ms", 6, true), ""); got != "  62MS" {
+		t.Fatalf("right = %q", got)
+	}
+	if got := strings.Join(tiles("averyveryverylonghost.example", 5, false), ""); got != "AVERY" {
+		t.Fatalf("truncate = %q", got)
+	}
+}
+
+func TestStatus(t *testing.T) {
+	tests := []struct {
+		r    Result
+		want string
+	}{
+		{Result{Up: true, Ms: 200}, "ON TIME"},
+		{Result{Up: true, Ms: 1500}, "DELAYED"},
+		{Result{Up: false, Ms: 50, Code: 503}, "CANCELLED"},
+	}
+	for _, tt := range tests {
+		if got, _ := status(tt.r, time.Second); got != tt.want {
+			t.Errorf("status(%+v) = %q, want %q", tt.r, got, tt.want)
+		}
+	}
+}

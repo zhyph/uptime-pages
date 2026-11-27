@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -114,25 +115,83 @@ func update(old History, urls []string, results []Result, keep int) History {
 
 type siteView struct {
 	URL     string
-	Last    Result
+	Host    string
+	Status  string
+	Class   string
+	Resp    string
 	Uptime  string
 	Results []Result
+	Pad     int // empty history slots before the first result
 }
 
-func render(path string, urls []string, h History, bars int) error {
-	tmpl, err := template.New("index").Parse(indexTmpl)
+// status maps a check to its board label: down is CANCELLED, up but slow is DELAYED.
+func status(r Result, slow time.Duration) (label, class string) {
+	switch {
+	case !r.Up:
+		return "CANCELLED", "down"
+	case time.Duration(r.Ms)*time.Millisecond > slow:
+		return "DELAYED", "slow"
+	default:
+		return "ON TIME", "up"
+	}
+}
+
+// tiles uppercases s and fits it into exactly n flap tiles, truncating or padding with blanks.
+func tiles(s string, n int, alignRight bool) []string {
+	r := []rune(strings.ToUpper(s))
+	if len(r) > n {
+		r = r[:n]
+	}
+	out := make([]string, n)
+	for i := range out {
+		out[i] = " "
+	}
+	pad := 0
+	if alignRight {
+		pad = n - len(r)
+	}
+	for i, c := range r {
+		out[pad+i] = string(c)
+	}
+	return out
+}
+
+func hostOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return raw
+	}
+	return strings.TrimPrefix(u.Host, "www.") + strings.TrimSuffix(u.Path, "/")
+}
+
+func render(path string, urls []string, h History, bars int, slow time.Duration, repo string) error {
+	tmpl, err := template.New("index").Funcs(template.FuncMap{"tiles": tiles}).Parse(indexTmpl)
 	if err != nil {
 		return err
 	}
 	views := make([]siteView, 0, len(urls))
+	onTime := 0
 	for _, u := range urls {
 		rs := h[u]
+		last := rs[len(rs)-1]
 		recent := rs[max(0, len(rs)-bars):]
+		label, class := status(last, slow)
+		if class == "up" {
+			onTime++
+		}
+		resp := "--"
+		if last.Up || last.Code != 0 {
+			resp = fmt.Sprintf("%dMS", last.Ms)
+		}
 		views = append(views, siteView{
 			URL:     u,
-			Last:    rs[len(rs)-1],
-			Uptime:  fmt.Sprintf("%.2f%%", uptime(rs)),
+			Host:    hostOf(u),
+			Status:  label,
+			Class:   class,
+			Resp:    resp,
+			Uptime:  fmt.Sprintf("%.1f%%", uptime(rs)),
 			Results: recent,
+			Pad:     bars - len(recent),
 		})
 	}
 	f, err := os.Create(path)
@@ -141,7 +200,15 @@ func render(path string, urls []string, h History, bars int) error {
 	}
 	defer f.Close()
 	now := time.Now().UTC()
-	return tmpl.Execute(f, map[string]any{"Sites": views, "Updated": now.Format(time.RFC1123), "UpdatedISO": now.Format(time.RFC3339)})
+	return tmpl.Execute(f, map[string]any{
+		"Sites":      views,
+		"OnTime":     onTime,
+		"Clock":      now.Format("15:04"),
+		"Updated":    now.Format(time.RFC1123),
+		"UpdatedISO": now.Format(time.RFC3339),
+		"SlowMs":     slow.Milliseconds(),
+		"Repo":       repo,
+	})
 }
 
 func main() {
@@ -149,6 +216,7 @@ func main() {
 	out := flag.String("out", "site", "output directory (history.json is read from and written here)")
 	keep := flag.Int("keep", 672, "results kept per site (672 = 7 days at 15 min)")
 	timeout := flag.Duration("timeout", 10*time.Second, "per-request timeout")
+	slow := flag.Duration("slow", time.Second, "responses slower than this show as DELAYED")
 	flag.Parse()
 
 	urls, err := readSites(*sites)
@@ -174,7 +242,7 @@ func main() {
 	if err := os.WriteFile(histPath, b, 0o644); err != nil {
 		log.Fatal(err)
 	}
-	if err := render(filepath.Join(*out, "index.html"), urls, h, 96); err != nil {
+	if err := render(filepath.Join(*out, "index.html"), urls, h, 96, *slow, os.Getenv("GITHUB_REPOSITORY")); err != nil {
 		log.Fatal(err)
 	}
 	for _, u := range urls {
