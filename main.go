@@ -140,7 +140,8 @@ func render(path string, urls []string, h History, bars int) error {
 		return err
 	}
 	defer f.Close()
-	return tmpl.Execute(f, map[string]any{"Sites": views, "Updated": time.Now().UTC().Format(time.RFC1123)})
+	now := time.Now().UTC()
+	return tmpl.Execute(f, map[string]any{"Sites": views, "Updated": now.Format(time.RFC1123), "UpdatedISO": now.Format(time.RFC3339)})
 }
 
 func main() {

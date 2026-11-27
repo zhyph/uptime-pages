@@ -25,7 +25,8 @@
 <body>
 <main>
   <h1>Uptime</h1>
-  <div class="muted">Updated {{.Updated}}</div>
+  <div class="muted" id="updated" data-ts="{{.UpdatedISO}}">Updated {{.Updated}}</div>
+  <div class="down" id="stale" hidden>Data may be stale: last check was over an hour ago.</div>
   {{range .Sites}}
   <section class="site">
     <div class="row">
@@ -42,5 +43,9 @@
   </section>
   {{end}}
 </main>
+<script>
+  const ts = Date.parse(document.getElementById("updated").dataset.ts);
+  if (Date.now() - ts > 3600e3) document.getElementById("stale").hidden = false;
+</script>
 </body>
 </html>
